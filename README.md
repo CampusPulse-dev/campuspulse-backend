@@ -5,6 +5,9 @@ The CampusPulse API — events, identity, attendance and admin.
 NestJS · TypeScript · PostgreSQL (Prisma) · Redis · Docker
 Deployed to [Render](https://render.com) (Frankfurt). Stack rationale: [ADR 0001](docs/adr/0001-tech-stack.md).
 
+**Going live?** Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It covers Render, any Docker
+host (`deploy/docker-compose.prod.yml`), secret generation, and creating the first Super Admin.
+
 ## Quick start
 
 ```bash
@@ -134,7 +137,7 @@ If you add an endpoint that touches either, it needs an audit write.
 
 Deploys are manual by design — `render.yaml` sets `autoDeploy: false` so a
 green `main` does not reach students mid-event. Migrations run as Render's
-`preDeployCommand`.
+`preDeployCommand` (or the `migrate` service in `deploy/docker-compose.prod.yml`).
 
 The **migration drift** job is the one worth knowing about: it fails if
 `schema.prisma` was edited without a matching migration, which otherwise

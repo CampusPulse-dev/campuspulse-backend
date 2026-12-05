@@ -931,6 +931,38 @@
         ]
       }
     },
+    "/organizers/mine/resubmit": {
+      "post": {
+        "operationId": "OrganizersController_resubmit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResubmitOrganizerVerificationBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The club, now with a fresh pending verification.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerMembership"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Re-open review of your own club after a rejection or an info request",
+        "tags": [
+          "organizers"
+        ]
+      }
+    },
     "/organizers/{slug}": {
       "get": {
         "operationId": "OrganizersController_getBySlug",
@@ -6260,6 +6292,19 @@
           "role",
           "verificationStatus",
           "reviewerNote"
+        ],
+        "additionalProperties": false
+      },
+      "ResubmitOrganizerVerificationBody": {
+        "type": "object",
+        "properties": {
+          "evidenceUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "evidenceUrl"
         ],
         "additionalProperties": false
       },

@@ -7,6 +7,18 @@ on:
   pull_request:
 
 jobs:
+  compose:
+    name: Validate self-host compose
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # Every required variable gets a placeholder so `config` fails only on real syntax errors.
+      - run: |
+          sed -E 's/^([A-Z0-9_]+)=$/\1=placeholder/' deploy/production.env.example > "$RUNNER_TEMP/ci.env"
+          docker compose -f deploy/docker-compose.prod.yml --env-file "$RUNNER_TEMP/ci.env" config --quiet
+
   build:
     name: Build image
     runs-on: ubuntu-latest

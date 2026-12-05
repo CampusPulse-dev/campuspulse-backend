@@ -28,6 +28,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "deploy:secrets": "tsx src/cli/generate-secrets.ts",
+    "admin:create": "tsx src/cli/create-admin.ts",
     "prepare": "husky",
     "openapi": "tsx scripts/generate-openapi.ts",
     "openapi:check": "npm run openapi && git diff --exit-code openapi.json"

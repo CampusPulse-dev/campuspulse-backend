@@ -1,0 +1,117 @@
+# Self-hosted production stack for any Docker host (VPS, bare metal, EC2…).
+# Render users do not need this file — see render.yaml and docs/DEPLOYMENT.md.
+#
+#   cp deploy/production.env.example deploy/production.env   # then fill it in
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/production.env up -d
+#
+# Media storage is an external S3-compatible bucket (Cloudflare R2, AWS S3,
+# Backblaze B2…). It is not run here: losing a VPS disk must not lose uploads.
+
+name: campuspulse
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: '3001'
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgresql://campuspulse:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/campuspulse?schema=public
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+  JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-30}
+  QR_SIGNING_SECRET: ${QR_SIGNING_SECRET:?set QR_SIGNING_SECRET}
+  QR_SIGNING_PRIVATE_KEY: ${QR_SIGNING_PRIVATE_KEY:?set QR_SIGNING_PRIVATE_KEY}
+  WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN}
+  DEV_AUTH_ENABLED: 'false'
+  EMAIL_TRANSPORT: resend
+  RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+  EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+  S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT}
+  S3_REGION: ${S3_REGION:-auto}
+  S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+  S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:?set S3_PRIVATE_BUCKET}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+  S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:?set S3_PUBLIC_BASE_URL}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:alerts@campuspulse.ng}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: campuspulse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: campuspulse
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U campuspulse -d campuspulse']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Not published: only the API reaches the database.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ jobs (reminders, push dispatch) must never be evicted.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot: applies pending Prisma migrations, then exits. The API waits for it.
+  migrate:
+    image: ${API_IMAGE:-ghcr.io/campuspulse-dev/campuspulse-backend:main}
+    build:
+      context: ..
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    image: ${API_IMAGE:-ghcr.io/campuspulse-dev/campuspulse-backend:main}
+    build:
+      context: ..
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # Bound to localhost: Caddy terminates TLS in front of it.
+    ports:
+      - '127.0.0.1:3001:3001'
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

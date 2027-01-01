@@ -39,6 +39,12 @@ export const SubmitOrganizerVerificationBody = z.object({
 });
 export type SubmitOrganizerVerificationBody = z.infer<typeof SubmitOrganizerVerificationBody>;
 
+/** A club owner answers a rejection or an info request with fresh evidence. */
+export const ResubmitOrganizerVerificationBody = z.object({
+  evidenceUrl: z.url(),
+});
+export type ResubmitOrganizerVerificationBody = z.infer<typeof ResubmitOrganizerVerificationBody>;
+
 export const VerificationQueueQuery = Pagination.extend({
   subject: VerificationSubject.optional(),
   status: VerificationStatus.optional(),

@@ -16,7 +16,11 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
-import { AddTeamMemberBody, SubmitOrganizerVerificationBody } from '../../contract';
+import {
+  AddTeamMemberBody,
+  ResubmitOrganizerVerificationBody,
+  SubmitOrganizerVerificationBody,
+} from '../../contract';
 import { AuthGuard, OrganizerAccess, OrganizerAccessGuard } from './auth';
 import { OrganizerTeamService } from './organizer-team.service';
 import { OrganizersService } from './organizers.service';
@@ -55,6 +59,24 @@ export class OrganizersController {
     body: SubmitOrganizerVerificationBody,
   ) {
     return this.team.apply(user.id, body);
+  }
+
+  @Post('mine/resubmit')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary: 'Re-open review of your own club after a rejection or an info request',
+  })
+  @ApiBody({ schema: { $ref: '#/components/schemas/ResubmitOrganizerVerificationBody' } })
+  @ApiCreatedResponse({
+    description: 'The club, now with a fresh pending verification.',
+    schema: { $ref: '#/components/schemas/OrganizerMembership' },
+  })
+  resubmit(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ResubmitOrganizerVerificationBody))
+    body: ResubmitOrganizerVerificationBody,
+  ) {
+    return this.team.resubmit(user.id, body);
   }
 
   @Get(':slug')

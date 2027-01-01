@@ -1,0 +1,16 @@
+# Automatic HTTPS for the API. Point an A/AAAA record for API_DOMAIN at this
+# host before the first `up`, and Caddy obtains and renews the certificate.
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Liveness stays reachable for uptime monitors; Swagger is already off in production.
+	reverse_proxy api:3001 {
+		health_uri /api/v1/health/live
+		health_interval 15s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

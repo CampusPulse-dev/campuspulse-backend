@@ -19,3 +19,6 @@ prisma/generated/
 # TypeScript incremental build cache
 *.tsbuildinfo
 .test-dist/
+
+# Self-host production secrets (deploy/production.env.example is the template)
+deploy/production.env

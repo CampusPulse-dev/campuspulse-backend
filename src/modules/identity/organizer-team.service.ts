@@ -12,6 +12,7 @@ import type {
   CreatorApplyBody,
   MyOrganizersResponse,
   OrganizerMembership,
+  ResubmitOrganizerVerificationBody,
   SubmitOrganizerVerificationBody,
   TeamResponse,
   VerificationStatus,
@@ -75,6 +76,49 @@ export class OrganizerTeamService {
       if (isUniqueViolation(err)) throw new ConflictException('This club link is already taken');
       throw err;
     }
+  }
+
+  /**
+   * Re-opens review for the caller's own unverified club after a rejection or
+   * an info request. Without this an owner could never recover: a second
+   * `apply` is refused because they already own a club.
+   */
+  async resubmit(
+    userId: string,
+    body: ResubmitOrganizerVerificationBody,
+  ): Promise<OrganizerMembership> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const organizer = await tx.organizer.findUnique({ where: { ownerId: userId } });
+        if (!organizer) throw new NotFoundException('You do not own a club yet');
+        if (organizer.isVerified) throw new ConflictException('Your club is already verified');
+
+        const latest = await tx.verificationRequest.findFirst({
+          where: { subject: 'ORGANIZER_CLUB', submittedById: userId },
+          orderBy: { submittedAt: 'desc' },
+          select: { status: true },
+        });
+        if (latest && latest.status !== 'REJECTED' && latest.status !== 'INFO_REQUESTED') {
+          throw new ConflictException('Your application is already waiting for review');
+        }
+
+        await tx.verificationRequest.create({
+          data: {
+            subject: 'ORGANIZER_CLUB',
+            submittedById: userId,
+            evidenceUrl: body.evidenceUrl,
+          },
+        });
+        return {
+          organizer: toOrganizerPublic(organizer),
+          role: 'OWNER' as const,
+          verificationStatus: 'PENDING' as const,
+          reviewerNote: null,
+        };
+      },
+      // Two quick clicks must not open two pending requests.
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async listMine(userId: string): Promise<MyOrganizersResponse> {
